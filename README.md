@@ -1,3 +1,65 @@
+# Angular Frontend – Prerender & CI/CD
+
+## Running the Angular prerender step
+
+The frontend uses a custom prerender script (`scripts/prerender-build.mjs`)
+that is invoked by `npm run prerender`.  The behaviour differs between a local
+development machine and CI/CD environments.
+
+### CI (GitHub Actions)
+
+In CI the backend database is typically not running, so the prerender script
+operates in **mock/skip mode**: no live API calls are made, and every route is
+rendered with empty data.  This is controlled by leaving `PRERENDER_API_BASE_URL`
+unset (or set to an empty string), which is the default in the workflow.
+
+The `deploy-azure-webapp.yaml` workflow already sets this for you:
+
+```yaml
+- name: Build Angular prerendered site
+  timeout-minutes: 5
+  env:
+    PRERENDER_API_BASE_URL: ""   # activates mock/skip mode
+  run: npm --loglevel verbose run prerender
+```
+
+Additional safeguards in the workflow:
+- **Job timeout**: 30 minutes – the whole job is cancelled if something hangs.
+- **Step timeout**: 5 minutes for the prerender step specifically.
+- **Diagnostic output**: Node/npm versions and UTC timestamps are printed before
+  and after the prerender step.
+- **Deterministic install**: `npm ci` is used when `package-lock.json` is
+  present; falls back to `npm install` otherwise.
+
+### Local development
+
+Start the Angular dev server and .NET backend first, then run:
+
+```bash
+PRERENDER_API_BASE_URL=http://localhost:4200 npm run prerender
+```
+
+With `PRERENDER_API_BASE_URL` set to the running dev server, the prerender
+script will call the real API and bake live data into the static pages.
+
+You can also tune the per-request timeout (default 4 000 ms):
+
+```bash
+PRERENDER_API_BASE_URL=http://localhost:4200 \
+  PRERENDER_REQUEST_TIMEOUT_MS=8000 \
+  npm run prerender
+```
+
+### Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `PRERENDER_API_BASE_URL` | `""` (empty) | Base URL for API calls. Empty string enables mock/skip mode. |
+| `PRERENDER_REQUEST_TIMEOUT_MS` | `4000` | Hard timeout per API request in ms. Timed-out requests return empty data. |
+| `CI` | – | Set automatically by GitHub Actions. Enables extra diagnostic logging. |
+
+---
+
 # Moved - June 2020
 
 This repository has been moved and integrated with upstream's gst-examples
